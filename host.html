@@ -126,7 +126,7 @@ function lobby() {
 function film() {
   if (stage.dataset.film === '1' && document.getElementById('fv')) return; // 不因人數更新而重播
   stage.dataset.film = '1';
-  stage.innerHTML = `<div style="display:flex;align-items:center;gap:1.4vw"><span class="tape eyebrow">開場影片｜品牌故事</span><span class="hand" style="font-size:1.5vw">爸爸的五點鐘約會（60 秒）</span></div>
+  stage.innerHTML = `<div style="display:flex;align-items:center;gap:1.4vw"><span class="tape eyebrow">開場影片｜品牌故事</span><span class="hand" style="font-size:1.5vw">爸爸的五點鐘約會</span></div>
   <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center">
     <div class="sk" style="padding:.8vw;background:#1b1b1b;height:100%;max-width:100%;aspect-ratio:16/9;display:flex;rotate:-.4deg">
       <video id="fv" src="video/film.mp4" poster="video/poster.jpg" playsinline preload="auto" style="width:100%;height:100%;object-fit:contain;border-radius:8px;background:#000;cursor:pointer"></video></div></div>
@@ -211,7 +211,7 @@ function arrow(back) { return `<svg class="dd" viewBox="0 0 120 50" fill="none" 
 
 function point(s) {
   const p = MM.POINTS[s.i];
-  stage.innerHTML = hd('簡報重點｜' + esc(p.k), esc(p.h)) + POINT_ART[s.i]();
+  stage.innerHTML = hd(esc(p.k), esc(p.h)) + POINT_ART[s.i]();
 }
 
 function quiz(s) {

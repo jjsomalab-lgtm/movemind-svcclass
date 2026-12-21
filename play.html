@@ -75,19 +75,19 @@ function render(s) {
 
 function lobby() {
   app.innerHTML = `<div style="text-align:center"><img class="bob" src="img/dog_sleep.webp" style="width:180px" alt="阿福在等"></div><div class="sk card"><span class="tape">已加入</span><h2 style="margin-top:8px">等報告開始 🙌</h2>
-  <p class="soft" style="margin-top:10px;font-size:18px">報告進行時，這裡會自動換成簡報重點、猜謎和小遊戲。手機保持在這個畫面就好。</p></div>`;
+  <p class="soft" style="margin-top:10px;font-size:18px">報告進行時，這裡會自動跟著台上換成猜謎和小遊戲。手機保持在這個畫面就好。</p></div>`;
 }
 
 function film() {
   app.innerHTML = `<div style="text-align:center"><img class="bob" src="img/dog_walk.webp" style="width:190px" alt="阿福"></div>
   <div class="sk card" style="text-align:center"><span class="tape">開場影片</span><h2 style="margin-top:10px">請抬頭看投影幕 🎬</h2>
-  <p class="soft" style="font-size:18px;margin-top:8px">品牌故事「爸爸的五點鐘約會」，60 秒。看完就開始猜謎囉！</p></div>`;
+  <p class="soft" style="font-size:18px;margin-top:8px">品牌故事「爸爸的五點鐘約會」。看完就開始猜謎囉！</p></div>`;
 }
 
 function point(s) {
   const p = MM.POINTS[s.i];
   const ic = ['elder', 'dumbbell', 'family', 'aa', 'shield', 'sprout'][s.i];
-  app.innerHTML = `<div class="sk card" style="position:relative"><span style="position:absolute;right:14px;top:12px;width:64px;height:64px">${DD[ic]()}</span><p class="tape eyebrow" style="align-self:flex-start">簡報重點｜${esc(p.k)}</p><h2 style="margin:8px 70px 14px 0">${esc(p.h)}</h2>
+  app.innerHTML = `<div class="sk card" style="position:relative"><span style="position:absolute;right:14px;top:12px;width:64px;height:64px">${DD[ic]()}</span><p class="tape eyebrow" style="align-self:flex-start">${esc(p.k)}</p><h2 style="margin:8px 70px 14px 0">${esc(p.h)}</h2>
   <ul>${p.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><p class="soft">跟著台上一起看，下一題猜謎馬上來。</p>`;
 }
 
