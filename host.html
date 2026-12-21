@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>心動力 AI｜主持人投影畫面</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -14,12 +14,12 @@
   <aside class="side">
     <div class="qr" id="qr"></div>
     <div class="code">手機掃碼加入<b id="code">----</b><span id="joinurl"></span></div>
-    <div class="code" id="count">0 人加入</div>
-    <div class="ctl"><button class="btn ghost" style="color:#FBF6EC;border-color:#FBF6EC" id="prev">◀ 上一步</button><button class="btn" id="next">下一步 ▶</button></div>
-    <button class="btn green" style="background:var(--gold);color:var(--dark)" id="reveal">揭曉答案</button>
+    <div class="code hand" style="font-size:18px;color:var(--ink)" id="count">0 人加入</div>
+    <div class="ctl"><button class="btn ghost" id="prev">◀ 上一步</button><button class="btn" id="next">下一步 ▶</button></div>
+    <button class="btn gold" id="reveal">揭曉答案</button>
     <select id="jump"></select>
-    <button class="btn ghost" style="color:#FBF6EC;border-color:#FBF6EC" id="fs">全螢幕</button>
-    <button class="btn ghost" style="color:#A9C2B7;border-color:#5f7f72;font-size:14px" id="newroom">開新房間（清空作答）</button>
+    <button class="btn ghost" id="fs">全螢幕</button>
+    <button class="btn ghost" style="font-size:13px;min-height:38px;box-shadow:none;border-style:dashed" id="newroom">開新房間（清空作答）</button>
     <p class="mode" id="mode"></p>
     <p class="mode">鍵盤：→ 下一步　← 上一步　R 揭曉</p>
   </aside>
@@ -30,17 +30,18 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="js/config.js"></script>
 <script src="js/content.js"></script>
+<script src="js/doodle.js"></script>
 <script src="js/bus.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const stage = $('stage');
 let uid, room, R, st = { idx: 0, reveal: false }, offAns = null, ansData = {}, players = {}, timer = null, jiaoLast = null, jiaoBusy = false;
-const JIAO = f => `<svg viewBox="0 0 150 90" style="width:14vw"><path d="M10 60 Q10 15 75 12 Q140 15 140 60 Q140 78 75 78 Q10 78 10 60 Z" fill="${f ? '#D9473A' : '#B8321F'}" stroke="#6A1D10" stroke-width="3"/>${f ? '<path d="M18 58 Q75 66 132 58" stroke="#F3B9A8" stroke-width="5" fill="none"/>' : '<path d="M28 34 Q75 18 122 34" stroke="#E76A52" stroke-width="5" fill="none" opacity=".7"/>'}</svg>`;
+const JIAO = f => `<svg class="dd" viewBox="0 0 150 90" style="width:14vw"><path d="M10 60 Q10 15 75 12 Q140 15 140 60 Q140 78 75 78 Q10 78 10 60 Z" fill="${f ? '#D9473A' : '#B8321F'}" stroke="#6A1D10" stroke-width="3"/>${f ? '<path d="M18 58 Q75 66 132 58" stroke="#F3B9A8" stroke-width="5" fill="none"/>' : '<path d="M28 34 Q75 18 122 34" stroke="#E76A52" stroke-width="5" fill="none" opacity=".7"/>'}</svg>`;
 
 (async function start() {
   uid = await Bus.init();
-  $('mode').innerHTML = Bus.live ? '● 即時模式（Firebase）：全班手機同步' : '○ 示範模式：尚未設定 Firebase，只有同一台電腦的分頁會同步（見 README）';
+  $('mode').innerHTML = Bus.live ? '● 即時模式（Firebase）：全班手機同步' : '⚠ 示範模式：js/config.js 還沒貼 Firebase 設定，手機不會同步（見 README 第二步）'; if (!Bus.live) $('mode').classList.add('bad');
   room = new URLSearchParams(location.search).get('room') || localStorage.getItem('mm_host_room');
   if (!room || !(await claim(room))) room = await newRoom();
   setup();
@@ -100,25 +101,110 @@ function draw() {
 }
 const n = () => Object.keys(ansData).length;
 
+const AFU = (pose, w) => `<img class="afu bob" src="img/dog_${pose}.webp" alt="阿福" style="${w ? 'width:' + w : ''}">`;
+const hd = (eb, title, extra = '') => `<div style="display:flex;align-items:flex-end;gap:1.4vw;flex-wrap:wrap"><span class="tape eyebrow">${eb}</span>${extra}</div><h1>${title}</h1>`;
+
 function lobby() {
-  stage.innerHTML = `<p class="eyebrow">高齡科技與創新服務｜期末專題報告</p><h1>心動力 AI</h1>
-  <p class="lead">陪 60–74 歲長輩，把「上課以外的 7 天」接起來</p>
-  <div class="stats" style="margin-top:4vh"><div class="stat"><div class="n">${Object.keys(players).length}</div><div class="l">位同學已加入</div></div>
-  <div class="stat"><div class="l" style="font-size:2vw;line-height:1.6">用手機掃右邊的 QR code<br>報告中會有<b style="color:var(--gold)">猜謎</b>和<b style="color:var(--gold)">小遊戲</b>，<br>答案會即時出現在這裡！</div></div></div>
-  <p class="lead" style="font-size:1.4vw;margin-top:auto">郭家興 115042005　任庭昀 115042013　陳彥羽 115042015</p>`;
+  stage.innerHTML = `<div style="display:flex;gap:3vw;flex:1;align-items:center">
+  <div style="flex:1;display:flex;flex-direction:column;gap:2.6vh">
+    <span class="tape eyebrow" style="align-self:flex-start">高齡科技與創新服務｜期末專題報告</span>
+    <h1 style="font-size:6vw">心動力 AI</h1>
+    <p class="hand" style="font-size:2.4vw;line-height:1.4">陪 60–74 歲長輩，把<span class="mark">「上課以外的 7 天」</span>接起來</p>
+    <div class="sk" style="display:flex;align-items:center;gap:2vw;padding:2.4vh 2vw;align-self:flex-start">
+      <div class="stat" style="padding:0"><div class="n" style="font-size:6vw">${Object.keys(players).length}</div><div class="l">位同學已加入</div></div>
+      <p class="hand" style="font-size:1.7vw;line-height:1.6">報告中會有 <span class="mark r">猜謎</span> 和 <span class="mark">小遊戲</span><br>答案會即時出現在這裡！</p></div>
+    <div class="hand" style="display:grid;grid-template-columns:auto auto;column-gap:1.6vw;row-gap:.4vh;font-size:1.6vw;margin-top:1vh;justify-content:start">
+      <span>郭家興</span><span>115042005</span><span>任庭昀</span><span>115042013</span><span>陳彥羽</span><span>115042015</span></div>
+  </div>
+  <div style="width:30vw;display:flex;flex-direction:column;align-items:center;gap:1vh">
+    <div class="bubble" style="align-self:flex-start;margin-left:3vw;font-size:1.6vw">汪！我是阿福～<br>拿出手機掃右邊的 QR code，一起來玩！</div>
+    <img class="bob" src="img/dog_happy.webp" alt="阿福揮手" style="width:24vw">
+  </div></div>`;
 }
+
+const POINT_ART = [
+  // 0 超高齡社會
+  () => `<div class="fill">
+    <div class="sk" style="flex:1.1;padding:3vh 2vw;display:flex;flex-direction:column;justify-content:center;gap:2vh">
+      <p class="hand" style="font-size:1.6vw">2025 年底，65 歲以上人口</p>
+      <div style="display:flex;align-items:center;gap:2vw"><span class="hand pop" style="font-size:8.5vw;color:var(--red);line-height:1">20.06<span style="font-size:4vw">%</span></span>
+      <span class="tape red" style="font-size:1.5vw">高雄 20.79%</span></div>
+      <div class="people">${DD.person()}${DD.person('#C9BCA5')}${DD.elder()}${DD.person('#D9CDB8', '#7a5a2e')}${DD.person('#C9BCA5')}</div>
+      <p class="hand" style="font-size:1.8vw">每 <span class="mark">5 個人</span>，就有 1 位是長輩</p>
+    </div>
+    <div class="sk b" style="flex:1;padding:3vh 2vw;display:flex;flex-direction:column;gap:1.4vh;justify-content:center">
+      <p class="hand" style="font-size:1.9vw;font-weight:700">我們鎖定誰？</p>
+      <div class="ruler">
+        <div class="base"></div>
+        <div class="seg pop2" style="left:25%;width:37.5%;background:var(--gold)">60–74 歲</div>
+        <div class="seg pop3" style="left:62.5%;width:37.5%;background:var(--mint);border-style:dashed">75 歲以上</div>
+        ${[50, 60, 75, 90].map(a => `<span class="tick" style="left:${(a - 50) / 40 * 100}%;top:8vh">${a}</span>`).join('')}
+      </div>
+      <ul style="font-size:1.75vw;line-height:1.6;list-style:none;margin-top:3vh;display:flex;flex-direction:column;gap:1vh">
+        <li>🟡 <b>主力：60–74 歲</b>　剛退休、多數健康、會用 LINE</li>
+        <li>🟢 <b>75 歲以上</b>　設計成家人或據點陪同使用</li></ul>
+    </div></div>`,
+  // 1 服務缺口
+  () => `<div class="week">
+      <div class="sk day pop" style="background:#DDEBF0">上課日${DD.coach()}<span style="font-size:1.1vw">教練陪 1 小時</span></div>
+      ${[1, 2, 3, 4, 5, 6, 7].map(d => `<div class="sk day empty pop${Math.min(6, d)}">第 ${d} 天${DD.q()}<span style="font-size:1.1vw;color:var(--soft)">沒人陪</span></div>`).join('')}
+    </div>
+    <div style="display:flex;gap:2vw;align-items:center;flex:1">
+      <div style="display:flex;flex-direction:column;gap:1.4vh;flex:1">
+        ${['長輩在店裡做得很好，<span class="mark r">回家就停了</span>', '教練<span class="mark">看不到</span>長輩在家有沒有做', '長輩要的是「被陪」，<span class="mark">不是「被催」</span>'].map((t, i) => `<p class="sk ${i % 2 ? 'b' : ''} hand" style="font-size:1.75vw;padding:1.4vh 1.6vw">✎ ${t}</p>`).join('')}
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:1vw"><div class="bubble" style="font-size:1.7vw;margin-bottom:12vh">這 7 天，<br>換我來陪！</div><img class="bob" src="img/dog_walk.webp" style="width:17vw" alt="阿福"></div>
+    </div>`,
+  // 2 服務模式
+  () => `<div class="flow">
+    <div class="sk node pop">${DD.coach()}<h3>工作室／教練</h3><p>下課後一鍵送出<br><b>居家計畫</b></p></div>
+    <div class="arrow">${arrow()}<span>送計畫</span></div>
+    <div class="sk b node pop2" style="background:#FFF3C9"><img src="img/dog_pick.webp" alt="阿福"><h3>長輩 × 阿福</h3><p>LINE 點開就用<br>阿福<b>語音陪著做</b>，做完澆花園</p></div>
+    <div class="arrow">${arrow()}<span>完成通知</span></div>
+    <div class="sk node pop3">${DD.family()}<h3>家人</h3><p>收到完成通知<br>關心變成<b>話題</b>，不是催促</p></div>
+  </div>
+  <div class="sk b hand" style="padding:1.4vh 2vw;font-size:1.6vw;display:flex;align-items:center;gap:1.4vw;align-self:center">
+    ${arrow(true)} 完成率與「不舒服」回報，回到教練手上　<span class="tape green">B2B2C 課後陪伴</span></div>`,
+  // 3 六原則
+  () => `<div class="tiles">${[
+      ['aa', '大字高對比', '按鈕 64 像素以上'], ['speaker', '語音帶動', '阿福會唸、會說'], ['line', '免下載', 'LINE 點開就用'],
+      ['trophyX', '不做排行榜', '只跟昨天的自己比'], ['alert', '「不舒服」永遠在', '隨時一鍵停下'], ['jiao', '熟悉的文化', '擲筊、籤詩、柑仔店']
+    ].map((t, i) => `<div class="sk ${i % 2 ? 'b' : ''} tile pop${i + 1}">${DD[t[0]]()}<div><h3>${t[1]}</h3><p>${t[2]}</p></div></div>`).join('')}</div>`,
+  // 4 AI 技術
+  () => `<div class="fill" style="align-items:stretch">${[
+      ['chat', '對話', 'GPT-4o-mini 經 n8n', '伺服器不存對話、不傳姓名'], ['pose', '動作計數', 'MediaPipe 在手機上跑', '影像不上傳'], ['wave', '語音', '瀏覽器內建朗讀與輸入', '大字＋會唸']
+    ].map((t, i) => `<div class="sk ${i % 2 ? 'b' : ''} node pop${i + 1}" style="flex:1">${DD[t[0]]()}<h3>${t[1]}</h3><p>${t[2]}<br><span class="mark">${t[3]}</span></p></div>`).join('')}</div>
+    <div class="sk hand" style="display:flex;align-items:center;gap:1.6vw;padding:1.6vh 2vw;background:#EAF4DF">
+      <span style="width:6vw;height:6vw;display:block">${DD.shield()}</span>
+      <p style="font-size:2vw;font-weight:700">安全規則包在外面：AI 不診斷、不談藥，<span class="mark r">最後一關一定是教練</span></p></div>`,
+  // 5 負責任與成果
+  () => `<div class="fill">
+    <div class="sk b" style="flex:1;padding:2.6vh 1.6vw;display:flex;flex-direction:column;gap:2vh;align-items:center;justify-content:center">
+      <p class="hand" style="font-size:1.9vw;font-weight:700">我們刻意這樣做</p>
+      <div style="display:flex;gap:1.4vw"><span class="stamp pop">不是<br>醫療</span><span class="stamp pop2" style="rotate:6deg">隱私<br>優先</span><span class="stamp pop3" style="rotate:-3deg">人在<br>迴路</span></div>
+      <p class="hand" style="font-size:1.4vw;color:var(--soft);text-align:center">不診斷、不談藥｜影像只在手機上算｜判斷交給教練和家人</p>
+    </div>
+    <div style="flex:1.5;display:grid;grid-template-columns:1fr 1fr;gap:1.4vw">
+      ${[['113', '位官方 LINE 使用者'], ['10', '家工作室試用'], ['14', '位教練／老師參與'], ['38/43', '份問卷評 4 分以上']].map((t, i) => `<div class="sk ${i % 2 ? 'b' : ''} stat pop${i + 2}"><div class="n">${t[0]}</div><div class="l hand">${t[1]}</div></div>`).join('')}
+      <div class="sk stat pop6" style="grid-column:1/3;flex-direction:row;align-items:center;gap:1.4vw;background:#FFF3C9"><span class="tape red" style="font-size:2.4vw">佳作</span><span class="l hand" style="font-size:1.6vw">第十五屆高醫校園創新創業競賽　創意組</span></div>
+    </div></div>`
+];
+function arrow(back) { return `<svg class="dd" viewBox="0 0 120 50" fill="none" stroke="#C8432B" stroke-width="5" stroke-linecap="round" style="width:6vw;height:2.6vw;${back ? 'transform:scaleX(-1)' : ''}"><path d="M6 28 Q60 6 108 26M92 12l16 14-18 10"/></svg>`; }
 
 function point(s) {
   const p = MM.POINTS[s.i];
-  stage.innerHTML = `<p class="eyebrow">簡報重點｜${esc(p.k)}</p><h1>${esc(p.h)}</h1><ul>${p.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  stage.innerHTML = hd('簡報重點｜' + esc(p.k), esc(p.h)) + POINT_ART[s.i]();
 }
 
 function quiz(s) {
   const q = MM.QUIZ[s.i], c = [0, 0, 0, 0]; Object.values(ansData).forEach(v => { if (c[v] != null) c[v]++; });
   const tot = n(), mx = Math.max(1, ...c);
-  stage.innerHTML = `<p class="eyebrow">猜謎 ${s.i + 1} / ${MM.QUIZ.length}　·　${tot} 人作答</p><h2>${esc(q.q)}</h2>
-  <div class="bars">${q.o.map((o, j) => `<div class="bar ${st.reveal && j === q.a ? 'ok' : ''}"><div class="t"><i style="width:${c[j] / mx * 100}%"></i><span>${'ABCD'[j]}．${esc(o)}</span></div><b>${c[j]}</b></div>`).join('')}</div>
-  ${st.reveal ? `<p class="lead">✔ ${esc(q.o[q.a])}　${esc(q.why)}　（答對 ${tot ? Math.round(c[q.a] / tot * 100) : 0}%）</p>` : '<p class="lead" style="font-size:1.5vw">手機上點選答案，按「揭曉」看結果</p>'}`;
+  stage.innerHTML = `<div style="display:flex;gap:2vw;align-items:center"><div style="flex:1;display:flex;flex-direction:column;gap:1.6vh">
+    <div><span class="tape eyebrow">猜謎 ${s.i + 1} / ${MM.QUIZ.length}</span>　<span class="hand" style="font-size:1.4vw">${tot} 人作答</span></div>
+    <h2>${esc(q.q)}</h2></div>
+    <div style="display:flex;align-items:flex-end;gap:.6vw"><div class="bubble" style="font-size:1.4vw;margin-bottom:6vh">${st.reveal ? (tot && c[q.a] / tot >= .6 ? '大家好厲害！' : '原來是這樣～') : '猜猜看，<br>汪？'}</div><img class="bob" src="img/dog_${st.reveal ? 'happy' : 'pick'}.webp" style="width:10vw" alt="阿福"></div></div>
+  <div class="bars">${q.o.map((o, j) => `<div class="bar ${st.reveal && j === q.a ? 'ok' : ''}"><div class="t"><i class="hatch" style="width:${c[j] / mx * 100}%"></i><span>${'ABCD'[j]}．${esc(o)}${st.reveal && j === q.a ? '　✔' : ''}</span></div><b>${c[j]}</b></div>`).join('')}</div>
+  ${st.reveal ? `<p class="sk b hand" style="font-size:1.75vw;padding:1.4vh 1.6vw;background:#EAF4DF">✔ ${esc(q.why)}　<span class="mark">答對 ${tot ? Math.round(c[q.a] / tot * 100) : 0}%</span></p>` : '<p class="hand soft" style="font-size:1.5vw">在手機上點選答案，按「揭曉」看結果</p>'}`;
 }
 
 function matrix() {
@@ -128,19 +214,21 @@ function matrix() {
     h += `<div class="r">${d[0]}<small>${d[1]}</small></div>`;
     MM.GOAL.forEach((g, c) => { const k = r + '-' + c, v = cnt[k] || 0, a = tot ? v / tot : 0;
       const y = st.reveal && MM.YES[k], sk = st.reveal && MM.SKIP[k];
-      h += `<div class="c ${y ? 'yes' : ''} ${sk ? 'skip' : ''}" style="background:rgba(227,178,60,${(0.08 + a * .75).toFixed(2)})"><b>${v}</b><em>${y ? '✓ ' + MM.YES[k] : (sk ? '✕ 刻意不做：' + MM.SKIP[k] : '')}</em></div>`; });
+      h += `<div class="c ${y ? 'yes' : ''} ${sk ? 'skip' : ''}"><i class="heat hatch" style="opacity:${(a * .9).toFixed(2)}"></i><b>${v || ''}</b><em>${y ? '✓ ' + MM.YES[k] : (sk ? '✕ 刻意不做：' + MM.SKIP[k] : '')}</em></div>`; });
   });
-  stage.innerHTML = `<p class="eyebrow">遊戲 1｜高齡科技矩陣　·　${tot} 人送出</p><h2 style="font-size:2.4vw">大家覺得心動力落在哪幾格？（數字＝投票人數，越亮越多人選）</h2><div class="hmx">${h}</div>`;
+  stage.innerHTML = `<div style="display:flex;align-items:center;gap:1.4vw"><span class="tape eyebrow">遊戲 1｜高齡科技矩陣</span><span class="hand" style="font-size:1.4vw">${tot} 人送出　·　數字＝投票人數，筆觸越濃越多人選</span></div>
+  <h2 style="font-size:2.5vw">大家覺得心動力落在哪幾格？</h2><div class="hmx">${h}</div>`;
 }
 
 function elder() {
   const v = Object.values(ansData).filter(x => x && x.a && x.b), k = v.length;
   const avg = f => k ? v.reduce((s, x) => s + x[f], 0) / k : 0;
-  stage.innerHTML = `<p class="eyebrow">遊戲 2｜長輩視角挑戰　·　${k} 人完成</p><h1>用長輩的眼睛和手，點點看</h1>
-  <p class="lead">手機會模擬老花眼和手抖：先在一般 App、再在心動力找「開始今天的運動」</p>
-  <div class="stats"><div class="stat"><div class="l">一般 App 平均</div><div class="n">${k ? (avg('a') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('ma').toFixed(1) : '—'} 次</div></div>
-  <div class="stat"><div class="l">心動力 平均</div><div class="n">${k ? (avg('b') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('mb').toFixed(1) : '—'} 次</div></div></div>
-  <p class="lead" style="font-size:1.5vw">課堂小實驗，人數少、僅供討論，不代表正式測試結果。</p>`;
+  stage.innerHTML = hd('遊戲 2｜長輩視角挑戰　·　' + k + ' 人完成', '用長輩的眼睛和手，點點看') + `
+  <p class="lead">手機會模擬<span class="mark">老花眼</span>和<span class="mark">手抖</span>：先在一般 App、再在心動力找「開始今天的運動」</p>
+  <div class="fill"><div class="sk stat" style="flex:1;justify-content:center;background:#F1F1F1"><div class="l hand" style="font-size:1.9vw">😵 一般 App　平均</div><div class="n" style="color:#777;font-size:7vw">${k ? (avg('a') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('ma').toFixed(1) : '—'} 次</div></div>
+  <div class="sk b stat" style="flex:1;justify-content:center;background:#FFF3C9"><div class="l hand" style="font-size:1.9vw">😊 心動力　平均</div><div class="n" style="font-size:7vw">${k ? (avg('b') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('mb').toFixed(1) : '—'} 次</div></div>
+  <div style="width:16vw;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><div class="bubble" style="font-size:1.4vw">字大、按鈕大，<br>我也點得到！</div><img class="bob" src="img/dog_walk.webp" style="width:14vw"></div></div>
+  <p class="soft" style="font-size:1.2vw">課堂小實驗，人數少、僅供討論，不代表正式測試結果。</p>`;
 }
 
 function jiao() {
@@ -149,9 +237,10 @@ function jiao() {
     const f = MM.FORTUNES[st.f];
     if (!document.getElementById('htm') || stage.dataset.f !== st.f + ':' + st.t0) {
       stage.dataset.f = st.f + ':' + st.t0;
-      stage.innerHTML = `<div style="display:flex;gap:4vw;align-items:center;height:100%"><div class="hpaper"><span class="h">運動籤</span>${f.lines.map(l => `<span>${l}</span>`).join('')}</div>
-      <div style="display:flex;flex-direction:column;gap:2.5vh"><p class="eyebrow">今日運動｜全班一起做 20 秒</p><h1>${f.n}</h1><p class="lead">${f.how}</p><div class="timer" id="htm">20</div>
-      <p class="lead" style="font-size:1.4vw">慢慢做，不舒服就停。民俗小遊戲，不是算命；App 裡抽到籤後仍要先通過三題活動前確認。</p>
+      stage.innerHTML = `<div style="display:flex;gap:4vw;align-items:center;height:100%"><div class="hpaper pop"><span class="h">運動籤</span>${f.lines.map(l => `<span>${l}</span>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:2.2vh;flex:1"><span class="tape eyebrow" style="align-self:flex-start">今日運動｜全班一起做 20 秒</span><h1>${f.n}</h1><p class="hand" style="font-size:2vw;line-height:1.5">${f.how}</p>
+      <div style="display:flex;align-items:center;gap:3vw"><div class="timer" id="htm">20</div><img class="bob" src="img/dog_happy.webp" style="width:13vw"></div>
+      <p class="soft" style="font-size:1.25vw">慢慢做，不舒服就停。民俗小遊戲，不是算命；App 裡抽到籤後仍要先通過三題活動前確認。</p>
       <button class="btn" id="again" style="align-self:flex-start">再擲一次</button></div></div>`;
       $('again').onclick = () => { jiaoLast = null; push({ idx: st.idx }); };
       if (timer) clearInterval(timer);
@@ -160,13 +249,14 @@ function jiao() {
     return;
   }
   stage.dataset.f = '';
-  const word = jiaoLast == null ? '' : ['聖筊！', '笑筊（再擲一次）', '陰筊（再擲一次）'][jiaoLast];
+  const word = jiaoLast == null ? '' : ['聖筊！', '笑筊，再擲一次', '陰筊，再擲一次'][jiaoLast];
   const pair = jiaoLast == null ? [true, false] : [[true, false], [true, true], [false, false]][jiaoLast];
-  stage.innerHTML = `<p class="eyebrow">遊戲 3｜全班擲筊抽運動籤</p><h1>擲出聖筊，全班一起動 20 秒</h1>
-  <div style="display:flex;gap:4vw;align-items:center"><div class="jiao ${jiaoBusy ? 'spin' : ''}" style="height:22vh;gap:3vw" id="hj">${JIAO(pair[0])}${JIAO(pair[1])}</div>
-  <div><div style="font-size:4vw;font-weight:900;color:var(--gold);font-family:'Noto Serif TC',serif;min-height:6vw">${word}</div><button class="btn" id="hthrow" style="font-size:1.8vw;padding:2vh 3vw">台上擲筊</button></div></div>
-  <div class="stats"><div class="stat"><div class="n">${throws}</div><div class="l">全班手機擲了幾次</div></div><div class="stat"><div class="n">${holy}</div><div class="l">擲出聖筊</div></div>
-  <div class="stat"><div class="n">${throws ? Math.round(holy / throws * 100) : 0}%</div><div class="l">聖筊比例（理論上約 50%）</div></div></div>`;
+  stage.innerHTML = hd('遊戲 3｜全班擲筊抽運動籤', '擲出聖筊，全班一起動 20 秒') + `
+  <div class="sk" style="display:flex;gap:3vw;align-items:center;padding:3vh 3vw;background:#F3DDB4"><div class="jiao ${jiaoBusy ? 'spin' : ''}" style="height:22vh;gap:3vw">${JIAO(pair[0])}${JIAO(pair[1])}</div>
+  <div style="flex:1"><div class="hand" style="font-size:4vw;font-weight:700;color:var(--red);min-height:6vw">${word}</div><button class="btn" id="hthrow" style="font-size:1.8vw;padding:2vh 3vw">台上擲筊</button></div>
+  <img class="bob" src="img/dog_pick.webp" style="width:12vw"></div>
+  <div class="stats"><div class="sk stat"><div class="n">${throws}</div><div class="l hand">全班手機擲了幾次</div></div><div class="sk b stat"><div class="n">${holy}</div><div class="l hand">擲出聖筊</div></div>
+  <div class="sk stat"><div class="n">${throws ? Math.round(holy / throws * 100) : 0}%</div><div class="l hand">聖筊比例（理論上約 50%）</div></div></div>`;
   $('hthrow').onclick = () => {
     if (jiaoBusy) return; jiaoBusy = true; draw();
     setTimeout(() => {
@@ -178,16 +268,25 @@ function jiao() {
 
 function candy() {
   const v = Object.values(ansData).filter(x => typeof x === 'number'), sum = v.reduce((a, b) => a + b, 0);
-  stage.innerHTML = `<p class="eyebrow">遊戲 4｜柑仔店糖果歸位</p><h1>全班一起幫阿嬤把糖果歸位</h1>
-  <p class="lead">手機上 30 秒，看糖果顏色點對的罐子。只算全班總數，不排名——跟心動力「不做排行榜」一樣。</p>
-  <div class="stats"><div class="stat"><div class="n">${sum}</div><div class="l">全班已歸位的糖果</div></div><div class="stat"><div class="n">${v.length}</div><div class="l">位同學參與</div></div></div>`;
+  const jarFill = Math.min(100, sum / 3);
+  stage.innerHTML = hd('遊戲 4｜柑仔店糖果歸位', '全班一起幫阿嬤把糖果歸位') + `
+  <p class="lead">手機上 30 秒，看糖果顏色點對的罐子。只算<span class="mark">全班總數</span>、不排名——跟心動力「不做排行榜」一樣。</p>
+  <div class="fill" style="align-items:flex-end">
+    <div class="shop" style="flex:1.2;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:3vw;padding-bottom:3vh"><div class="awn" style="position:absolute;top:14px;left:14px;right:14px;margin:0"></div>
+      ${MM.CANDY.map((c, i) => `<div style="width:9vw;height:${18 + jarFill * .22}vh;max-height:46vh;border:3px solid var(--ink);border-radius:2vw 2vw 3vw 3vw;background:rgba(255,255,255,.55);position:relative;overflow:hidden"><i style="position:absolute;left:0;right:0;bottom:0;height:${Math.min(92, 15 + jarFill * .8)}%;background:${c.c};opacity:.85"></i><span class="hand" style="position:absolute;bottom:.6vh;left:0;right:0;text-align:center;font-weight:700;font-size:1.3vw">${c.n}</span></div>`).join('')}
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:1.6vw">
+      <div class="sk stat"><div class="n" style="font-size:7vw">${sum}</div><div class="l hand" style="font-size:1.8vw">顆糖果已歸位</div></div>
+      <div class="sk b stat"><div class="n">${v.length}</div><div class="l hand">位同學參與</div></div></div>
+  </div>`;
 }
 
 function end() {
   const rows = MM.QUIZ.map((q, i) => { const a = Object.values(ansData['quiz' + i] || {}); const ok = a.filter(x => x === q.a).length; return { q, t: a.length, p: a.length ? Math.round(ok / a.length * 100) : 0 }; });
-  stage.innerHTML = `<p class="eyebrow">結語　·　${Object.keys(players).length} 位同學參與</p><h1>讓長輩每天都有一個值得期待的約會</h1>
-  <div class="bars">${rows.map((r, i) => `<div class="bar"><div class="t" style="font-size:1.5vw"><i style="width:${r.p}%"></i><span>猜謎 ${i + 1}｜${esc(r.q.q.slice(0, 26))}${r.q.q.length > 26 ? '…' : ''}</span></div><b style="font-size:1.8vw">${r.t ? r.p + '%' : '—'}</b></div>`).join('')}</div>
-  <p class="lead" style="font-size:1.5vw">右側數字＝全班答對率。謝謝大家！</p>`;
+  stage.innerHTML = `<div style="display:flex;gap:2vw;align-items:center"><div style="flex:1;display:flex;flex-direction:column;gap:1.4vh"><span class="tape eyebrow" style="align-self:flex-start">結語　·　${Object.keys(players).length} 位同學參與</span>
+  <h1>讓長輩每天都有一個<br><span class="mark">值得期待的約會</span></h1></div><img class="bob" src="img/dog_happy.webp" style="width:13vw"></div>
+  <div class="bars">${rows.map((r, i) => `<div class="bar" style="font-size:1.4vw"><div class="t"><i class="hatch" style="width:${r.p}%"></i><span>猜謎 ${i + 1}｜${esc(r.q.q.slice(0, 28))}${r.q.q.length > 28 ? '…' : ''}</span></div><b style="font-size:2vw">${r.t ? r.p + '%' : '—'}</b></div>`).join('')}</div>
+  <p class="hand" style="font-size:1.5vw">右側數字＝全班答對率。謝謝大家！</p>`;
 }
 </script>
 </body>

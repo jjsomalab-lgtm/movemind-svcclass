@@ -4,21 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>心動力 AI｜高齡科技與創新服務 課堂互動</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div class="ph" style="justify-content:center">
-  <p class="eyebrow">高齡科技與創新服務｜期末專題報告</p>
+  <div style="text-align:center"><img class="bob" src="img/dog_happy.webp" style="width:170px" alt="阿福"></div>
+  <span class="tape" style="align-self:flex-start">高齡科技與創新服務｜期末專題報告</span>
   <h1 style="font-size:44px">心動力 AI<br><span style="font-size:26px">課堂互動</span></h1>
-  <p class="soft" style="font-size:18px">郭家興 115042005　任庭昀 115042013　陳彥羽 115042015</p>
-  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+  <div class="hand" style="display:grid;grid-template-columns:auto auto;column-gap:16px;font-size:18px;justify-content:start"><span>郭家興</span><span>115042005</span><span>任庭昀</span><span>115042013</span><span>陳彥羽</span><span>115042015</span></div>
+  <div class="sk card" style="padding:20px;display:flex;flex-direction:column;gap:12px">
     <h2>我是同學</h2>
     <p class="soft">輸入投影幕上的 4 位數房間號碼（或直接掃 QR code）。</p>
     <input id="room" inputmode="numeric" maxlength="4" placeholder="例如 5823" style="font:inherit;font-size:28px;letter-spacing:.2em;text-align:center;padding:12px;border-radius:14px;border:2px solid var(--line)">
     <button class="btn" onclick="var r=document.getElementById('room').value.trim();if(r)location.href='play.html?room='+encodeURIComponent(r)">加入</button>
   </div>
-  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+  <div class="sk card" style="padding:20px;display:flex;flex-direction:column;gap:12px">
     <h2>我是報告者</h2>
     <p class="soft">在接投影機的電腦開啟，會自動建立房間並顯示 QR code。</p>
     <a class="btn green" href="host.html" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center">開啟主持人投影畫面</a>
