@@ -27,7 +27,11 @@ window.Bus = (function () {
     return uid;
   }
   async function set(path, val) {
-    if (live) return db.ref(path).set(val);
+    if (live) {
+      // Firebase 不接受 undefined，先清掉（null 代表刪除欄位）
+      const clean = val === undefined ? null : JSON.parse(JSON.stringify(val));
+      return db.ref(path).set(clean).catch(e => { console.error('Firebase 寫入失敗', path, e); throw e; });
+    }
     const t = lsTree(); setPath(t, path, val); localStorage.setItem('mm_local', JSON.stringify(t)); fire();
   }
   async function get(path) {
