@@ -97,7 +97,8 @@ function draw() {
   $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix'));
   $('reveal').textContent = st.reveal ? '隱藏答案' : '揭曉答案';
   if (s.t !== 'jiao' && timer) { clearInterval(timer); timer = null; }
-  ({ lobby, point, quiz, matrix, elder, jiao, candy, end })[s.t](s);
+  if (s.t !== 'film') stage.dataset.film = '';
+  ({ lobby, film, point, quiz, matrix, elder, jiao, candy, end })[s.t](s);
 }
 const n = () => Object.keys(ansData).length;
 
@@ -120,6 +121,23 @@ function lobby() {
     <div class="bubble" style="align-self:flex-start;margin-left:3vw;font-size:1.6vw">汪！我是阿福～<br>拿出手機掃右邊的 QR code，一起來玩！</div>
     <img class="bob" src="img/dog_happy.webp" alt="阿福揮手" style="width:24vw">
   </div></div>`;
+}
+
+function film() {
+  if (stage.dataset.film === '1' && document.getElementById('fv')) return; // 不因人數更新而重播
+  stage.dataset.film = '1';
+  stage.innerHTML = `<div style="display:flex;align-items:center;gap:1.4vw"><span class="tape eyebrow">開場影片｜品牌故事</span><span class="hand" style="font-size:1.5vw">爸爸的五點鐘約會（60 秒）</span></div>
+  <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center">
+    <div class="sk" style="padding:.8vw;background:#1b1b1b;height:100%;max-width:100%;aspect-ratio:16/9;display:flex;rotate:-.4deg">
+      <video id="fv" src="video/film.mp4" poster="video/poster.jpg" playsinline preload="auto" style="width:100%;height:100%;object-fit:contain;border-radius:8px;background:#000;cursor:pointer"></video></div></div>
+  <div style="display:flex;gap:1vw;align-items:center"><button class="btn" id="fplay" style="font-size:1.5vw">▶ 播放</button><button class="btn ghost" id="ffull" style="font-size:1.3vw">影片全螢幕</button>
+  <span class="hand soft" style="font-size:1.25vw">產品使用情境模擬｜看完按「下一步」開始簡報</span></div>`;
+  const v = $('fv'), b = $('fplay');
+  const sync = () => { b.textContent = v.paused ? (v.ended ? '↻ 再看一次' : '▶ 播放') : '❚❚ 暫停'; };
+  b.onclick = () => { v.paused ? v.play() : v.pause(); };
+  v.onclick = () => b.click();
+  ['play', 'pause', 'ended'].forEach(e => v.addEventListener(e, sync));
+  $('ffull').onclick = () => (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v);
 }
 
 const POINT_ART = [

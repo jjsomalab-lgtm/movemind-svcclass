@@ -6,6 +6,7 @@ window.MM = {};
 // 主持人流程（照簡報順序；主持人可以跳）
 MM.FLOW = [
   { t: 'lobby' },
+  { t: 'film' },
   { t: 'point', i: 0 },
   { t: 'quiz', i: 0 },
   { t: 'quiz', i: 1 },
@@ -77,6 +78,6 @@ MM.CANDY = [
 
 MM.stageKey = s => s.t === 'quiz' ? 'quiz' + s.i : s.t;
 MM.stageName = s => ({
-  lobby: '大廳：掃碼加入', point: '簡報重點：' + (MM.POINTS[s.i] || {}).k, quiz: '猜謎 ' + (s.i + 1),
+  lobby: '大廳：掃碼加入', film: '開場影片：爸爸的五點鐘約會', point: '簡報重點：' + (MM.POINTS[s.i] || {}).k, quiz: '猜謎 ' + (s.i + 1),
   matrix: '遊戲：高齡科技矩陣', elder: '遊戲：長輩視角挑戰', jiao: '遊戲：全班擲筊', candy: '遊戲：柑仔店糖果歸位', end: '結語'
 }[s.t]);
