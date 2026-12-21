@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>心動力 AI｜主持人投影畫面</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="host">
+  <section class="stage" id="stage"><p>連線中…</p></section>
+  <aside class="side">
+    <div class="qr" id="qr"></div>
+    <div class="code">手機掃碼加入<b id="code">----</b><span id="joinurl"></span></div>
+    <div class="code" id="count">0 人加入</div>
+    <div class="ctl"><button class="btn ghost" style="color:#FBF6EC;border-color:#FBF6EC" id="prev">◀ 上一步</button><button class="btn" id="next">下一步 ▶</button></div>
+    <button class="btn green" style="background:var(--gold);color:var(--dark)" id="reveal">揭曉答案</button>
+    <select id="jump"></select>
+    <button class="btn ghost" style="color:#FBF6EC;border-color:#FBF6EC" id="fs">全螢幕</button>
+    <button class="btn ghost" style="color:#A9C2B7;border-color:#5f7f72;font-size:14px" id="newroom">開新房間（清空作答）</button>
+    <p class="mode" id="mode"></p>
+    <p class="mode">鍵盤：→ 下一步　← 上一步　R 揭曉</p>
+  </aside>
+</div>
+<script src="js/qrcode.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="js/config.js"></script>
+<script src="js/content.js"></script>
+<script src="js/bus.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const stage = $('stage');
+let uid, room, R, st = { idx: 0, reveal: false }, offAns = null, ansData = {}, players = {}, timer = null, jiaoLast = null, jiaoBusy = false;
+const JIAO = f => `<svg viewBox="0 0 150 90" style="width:14vw"><path d="M10 60 Q10 15 75 12 Q140 15 140 60 Q140 78 75 78 Q10 78 10 60 Z" fill="${f ? '#D9473A' : '#B8321F'}" stroke="#6A1D10" stroke-width="3"/>${f ? '<path d="M18 58 Q75 66 132 58" stroke="#F3B9A8" stroke-width="5" fill="none"/>' : '<path d="M28 34 Q75 18 122 34" stroke="#E76A52" stroke-width="5" fill="none" opacity=".7"/>'}</svg>`;
+
+(async function start() {
+  uid = await Bus.init();
+  $('mode').innerHTML = Bus.live ? '● 即時模式（Firebase）：全班手機同步' : '○ 示範模式：尚未設定 Firebase，只有同一台電腦的分頁會同步（見 README）';
+  room = new URLSearchParams(location.search).get('room') || localStorage.getItem('mm_host_room');
+  if (!room || !(await claim(room))) room = await newRoom();
+  setup();
+})();
+
+async function claim(code) {
+  const h = await Bus.get(`rooms/${code}/host`);
+  if (h === uid) return true;
+  if (h) return false;
+  try { await Bus.set(`rooms/${code}/host`, uid); return true; } catch (e) { return false; }
+}
+async function newRoom() {
+  for (let i = 0; i < 20; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (await claim(c)) { localStorage.setItem('mm_host_room', c); return c; } }
+  throw new Error('無法建立房間');
+}
+
+function setup() {
+  R = 'rooms/' + room;
+  history.replaceState(null, '', location.pathname + '?room=' + room);
+  const join = new URL('play.html?room=' + room, location.href).href;
+  $('code').textContent = room; $('joinurl').textContent = join.replace(/^https?:\/\//, '');
+  try { const q = qrcode(0, 'M'); q.addData(join); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); $('qr').firstChild.style.width = '240px'; $('qr').firstChild.style.height = '240px'; } catch (e) { $('qr').textContent = join; }
+  $('jump').innerHTML = MM.FLOW.map((s, i) => `<option value="${i}">${i + 1}. ${MM.stageName(s)}</option>`).join('');
+  Bus.on(`${R}/players`, p => { players = p || {}; $('count').textContent = Object.keys(players).length + ' 人加入'; if (cur().t === 'lobby' || cur().t === 'end') draw(); });
+  let lIdx = -1;
+  Bus.on(`${R}/state`, s => { if (s && s.idx != null) { st = s; if (s.idx !== lIdx) { lIdx = s.idx; listen(); } draw(); } else push({ idx: 0 }); });
+}
+
+const cur = () => MM.FLOW[st.idx] || MM.FLOW[0];
+function push(extra) {
+  const idx = extra.idx ?? st.idx; const s = MM.FLOW[idx];
+  const ns = { idx, t: s.t, i: s.i ?? null, reveal: false, f: null, t0: null, ...extra };
+  st = ns; Bus.set(`${R}/state`, ns);
+}
+function go(d) { const i = Math.max(0, Math.min(MM.FLOW.length - 1, st.idx + d)); if (i !== st.idx) { jiaoLast = null; push({ idx: i }); } }
+$('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+$('reveal').onclick = () => push({ idx: st.idx, reveal: !st.reveal, f: st.f, t0: st.t0 });
+$('jump').onchange = e => { jiaoLast = null; push({ idx: +e.target.value }); };
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+$('newroom').onclick = async () => { if (!confirmNew()) return; localStorage.removeItem('mm_host_room'); location.href = location.pathname; };
+function confirmNew() { const b = $('newroom'); if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = '再按一次確認開新房間'; setTimeout(() => { delete b.dataset.sure; b.textContent = '開新房間（清空作答）'; }, 3000); return false; }
+document.addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); } if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1); if (e.key === 'r' || e.key === 'R') $('reveal').click(); });
+
+function listen() {
+  if (offAns) offAns();
+  const s = cur(); ansData = {};
+  if (s.t === 'end') { offAns = Bus.on(`${R}/ans`, a => { ansData = a || {}; draw(); }); return; }
+  offAns = Bus.on(`${R}/ans/${MM.stageKey(s)}`, a => { ansData = a || {}; draw(); });
+}
+
+function draw() {
+  const s = cur(); $('jump').value = st.idx;
+  $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix'));
+  $('reveal').textContent = st.reveal ? '隱藏答案' : '揭曉答案';
+  if (s.t !== 'jiao' && timer) { clearInterval(timer); timer = null; }
+  ({ lobby, point, quiz, matrix, elder, jiao, candy, end })[s.t](s);
+}
+const n = () => Object.keys(ansData).length;
+
+function lobby() {
+  stage.innerHTML = `<p class="eyebrow">高齡科技與創新服務｜期末專題報告</p><h1>心動力 AI</h1>
+  <p class="lead">陪 60–74 歲長輩，把「上課以外的 7 天」接起來</p>
+  <div class="stats" style="margin-top:4vh"><div class="stat"><div class="n">${Object.keys(players).length}</div><div class="l">位同學已加入</div></div>
+  <div class="stat"><div class="l" style="font-size:2vw;line-height:1.6">用手機掃右邊的 QR code<br>報告中會有<b style="color:var(--gold)">猜謎</b>和<b style="color:var(--gold)">小遊戲</b>，<br>答案會即時出現在這裡！</div></div></div>
+  <p class="lead" style="font-size:1.4vw;margin-top:auto">郭家興 115042005　任庭昀 115042013　陳彥羽 115042015</p>`;
+}
+
+function point(s) {
+  const p = MM.POINTS[s.i];
+  stage.innerHTML = `<p class="eyebrow">簡報重點｜${esc(p.k)}</p><h1>${esc(p.h)}</h1><ul>${p.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+}
+
+function quiz(s) {
+  const q = MM.QUIZ[s.i], c = [0, 0, 0, 0]; Object.values(ansData).forEach(v => { if (c[v] != null) c[v]++; });
+  const tot = n(), mx = Math.max(1, ...c);
+  stage.innerHTML = `<p class="eyebrow">猜謎 ${s.i + 1} / ${MM.QUIZ.length}　·　${tot} 人作答</p><h2>${esc(q.q)}</h2>
+  <div class="bars">${q.o.map((o, j) => `<div class="bar ${st.reveal && j === q.a ? 'ok' : ''}"><div class="t"><i style="width:${c[j] / mx * 100}%"></i><span>${'ABCD'[j]}．${esc(o)}</span></div><b>${c[j]}</b></div>`).join('')}</div>
+  ${st.reveal ? `<p class="lead">✔ ${esc(q.o[q.a])}　${esc(q.why)}　（答對 ${tot ? Math.round(c[q.a] / tot * 100) : 0}%）</p>` : '<p class="lead" style="font-size:1.5vw">手機上點選答案，按「揭曉」看結果</p>'}`;
+}
+
+function matrix() {
+  const cnt = {}; Object.values(ansData).forEach(v => String(v).split(',').forEach(k => { cnt[k] = (cnt[k] || 0) + 1; }));
+  const tot = n(); let h = '<div></div>' + MM.GOAL.map(g => `<div class="h">${g[0]}<small>${g[1]}</small></div>`).join('');
+  MM.DOM.forEach((d, r) => {
+    h += `<div class="r">${d[0]}<small>${d[1]}</small></div>`;
+    MM.GOAL.forEach((g, c) => { const k = r + '-' + c, v = cnt[k] || 0, a = tot ? v / tot : 0;
+      const y = st.reveal && MM.YES[k], sk = st.reveal && MM.SKIP[k];
+      h += `<div class="c ${y ? 'yes' : ''} ${sk ? 'skip' : ''}" style="background:rgba(227,178,60,${(0.08 + a * .75).toFixed(2)})"><b>${v}</b><em>${y ? '✓ ' + MM.YES[k] : (sk ? '✕ 刻意不做：' + MM.SKIP[k] : '')}</em></div>`; });
+  });
+  stage.innerHTML = `<p class="eyebrow">遊戲 1｜高齡科技矩陣　·　${tot} 人送出</p><h2 style="font-size:2.4vw">大家覺得心動力落在哪幾格？（數字＝投票人數，越亮越多人選）</h2><div class="hmx">${h}</div>`;
+}
+
+function elder() {
+  const v = Object.values(ansData).filter(x => x && x.a && x.b), k = v.length;
+  const avg = f => k ? v.reduce((s, x) => s + x[f], 0) / k : 0;
+  stage.innerHTML = `<p class="eyebrow">遊戲 2｜長輩視角挑戰　·　${k} 人完成</p><h1>用長輩的眼睛和手，點點看</h1>
+  <p class="lead">手機會模擬老花眼和手抖：先在一般 App、再在心動力找「開始今天的運動」</p>
+  <div class="stats"><div class="stat"><div class="l">一般 App 平均</div><div class="n">${k ? (avg('a') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('ma').toFixed(1) : '—'} 次</div></div>
+  <div class="stat"><div class="l">心動力 平均</div><div class="n">${k ? (avg('b') / 1000).toFixed(1) + 's' : '—'}</div><div class="l">平均點錯 ${k ? avg('mb').toFixed(1) : '—'} 次</div></div></div>
+  <p class="lead" style="font-size:1.5vw">課堂小實驗，人數少、僅供討論，不代表正式測試結果。</p>`;
+}
+
+function jiao() {
+  const v = Object.values(ansData).filter(Boolean), throws = v.reduce((s, x) => s + (x.n || 0), 0), holy = v.reduce((s, x) => s + (x.h || 0), 0);
+  if (st.f != null) {
+    const f = MM.FORTUNES[st.f];
+    if (!document.getElementById('htm') || stage.dataset.f !== st.f + ':' + st.t0) {
+      stage.dataset.f = st.f + ':' + st.t0;
+      stage.innerHTML = `<div style="display:flex;gap:4vw;align-items:center;height:100%"><div class="hpaper"><span class="h">運動籤</span>${f.lines.map(l => `<span>${l}</span>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:2.5vh"><p class="eyebrow">今日運動｜全班一起做 20 秒</p><h1>${f.n}</h1><p class="lead">${f.how}</p><div class="timer" id="htm">20</div>
+      <p class="lead" style="font-size:1.4vw">慢慢做，不舒服就停。民俗小遊戲，不是算命；App 裡抽到籤後仍要先通過三題活動前確認。</p>
+      <button class="btn" id="again" style="align-self:flex-start">再擲一次</button></div></div>`;
+      $('again').onclick = () => { jiaoLast = null; push({ idx: st.idx }); };
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => { const e = $('htm'); if (!e) return; const l = Math.min(20, Math.max(0, 20 - Math.floor((Date.now() - st.t0) / 1000))); e.textContent = l || '完成！'; }, 300);
+    }
+    return;
+  }
+  stage.dataset.f = '';
+  const word = jiaoLast == null ? '' : ['聖筊！', '笑筊（再擲一次）', '陰筊（再擲一次）'][jiaoLast];
+  const pair = jiaoLast == null ? [true, false] : [[true, false], [true, true], [false, false]][jiaoLast];
+  stage.innerHTML = `<p class="eyebrow">遊戲 3｜全班擲筊抽運動籤</p><h1>擲出聖筊，全班一起動 20 秒</h1>
+  <div style="display:flex;gap:4vw;align-items:center"><div class="jiao ${jiaoBusy ? 'spin' : ''}" style="height:22vh;gap:3vw" id="hj">${JIAO(pair[0])}${JIAO(pair[1])}</div>
+  <div><div style="font-size:4vw;font-weight:900;color:var(--gold);font-family:'Noto Serif TC',serif;min-height:6vw">${word}</div><button class="btn" id="hthrow" style="font-size:1.8vw;padding:2vh 3vw">台上擲筊</button></div></div>
+  <div class="stats"><div class="stat"><div class="n">${throws}</div><div class="l">全班手機擲了幾次</div></div><div class="stat"><div class="n">${holy}</div><div class="l">擲出聖筊</div></div>
+  <div class="stat"><div class="n">${throws ? Math.round(holy / throws * 100) : 0}%</div><div class="l">聖筊比例（理論上約 50%）</div></div></div>`;
+  $('hthrow').onclick = () => {
+    if (jiaoBusy) return; jiaoBusy = true; draw();
+    setTimeout(() => {
+      jiaoBusy = false; const r = Math.random(); jiaoLast = r < .5 ? 0 : (r < .75 ? 1 : 2); draw();
+      if (jiaoLast === 0) setTimeout(() => push({ idx: st.idx, f: Math.floor(Math.random() * MM.FORTUNES.length), t0: Date.now() + 2500 }), 1200);
+    }, 1000);
+  };
+}
+
+function candy() {
+  const v = Object.values(ansData).filter(x => typeof x === 'number'), sum = v.reduce((a, b) => a + b, 0);
+  stage.innerHTML = `<p class="eyebrow">遊戲 4｜柑仔店糖果歸位</p><h1>全班一起幫阿嬤把糖果歸位</h1>
+  <p class="lead">手機上 30 秒，看糖果顏色點對的罐子。只算全班總數，不排名——跟心動力「不做排行榜」一樣。</p>
+  <div class="stats"><div class="stat"><div class="n">${sum}</div><div class="l">全班已歸位的糖果</div></div><div class="stat"><div class="n">${v.length}</div><div class="l">位同學參與</div></div></div>`;
+}
+
+function end() {
+  const rows = MM.QUIZ.map((q, i) => { const a = Object.values(ansData['quiz' + i] || {}); const ok = a.filter(x => x === q.a).length; return { q, t: a.length, p: a.length ? Math.round(ok / a.length * 100) : 0 }; });
+  stage.innerHTML = `<p class="eyebrow">結語　·　${Object.keys(players).length} 位同學參與</p><h1>讓長輩每天都有一個值得期待的約會</h1>
+  <div class="bars">${rows.map((r, i) => `<div class="bar"><div class="t" style="font-size:1.5vw"><i style="width:${r.p}%"></i><span>猜謎 ${i + 1}｜${esc(r.q.q.slice(0, 26))}${r.q.q.length > 26 ? '…' : ''}</span></div><b style="font-size:1.8vw">${r.t ? r.p + '%' : '—'}</b></div>`).join('')}</div>
+  <p class="lead" style="font-size:1.5vw">右側數字＝全班答對率。謝謝大家！</p>`;
+}
+</script>
+</body>
+</html>

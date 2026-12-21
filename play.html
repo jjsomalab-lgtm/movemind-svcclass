@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>心動力 AI｜課堂互動</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="ph">
+  <header><span>心動力 AI × 高齡科技</span><span id="who"></span></header>
+  <main id="app"><p class="soft">連線中…</p></main>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="js/config.js"></script>
+<script src="js/content.js"></script>
+<script src="js/bus.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const app = $('app');
+const room = (new URLSearchParams(location.search).get('room') || '').trim();
+let uid, R, cur = null, curKey = '', timers = [];
+const clearTimers = () => { timers.forEach(t => clearInterval(t)); timers = []; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ans = (k, v) => Bus.set(`${R}/ans/${k}/${uid}`, v);
+const myAns = k => Bus.get(`${R}/ans/${k}/${uid}`);
+const JIAO = f => `<svg viewBox="0 0 150 90"><path d="M10 60 Q10 15 75 12 Q140 15 140 60 Q140 78 75 78 Q10 78 10 60 Z" fill="${f ? '#D9473A' : '#B8321F'}" stroke="#6A1D10" stroke-width="3"/>${f ? '<path d="M18 58 Q75 66 132 58" stroke="#F3B9A8" stroke-width="5" fill="none"/>' : '<path d="M28 34 Q75 18 122 34" stroke="#E76A52" stroke-width="5" fill="none" opacity=".7"/>'}</svg>`;
+const CANDY = c => `<svg class="candy" viewBox="0 0 120 70"><path d="M4 20 L28 35 L4 50 Z M116 20 L92 35 L116 50 Z" fill="${c}" stroke="#7a5a2e" stroke-width="2"/><ellipse cx="60" cy="35" rx="34" ry="24" fill="${c}" stroke="#7a5a2e" stroke-width="3"/><path d="M40 28 Q60 18 80 28" stroke="#fff" stroke-width="4" fill="none" opacity=".6"/></svg>`;
+
+(async function start() {
+  if (!room) { app.innerHTML = '<h2>找不到房間</h2><p class="soft">請重新掃投影幕上的 QR code。</p>'; return; }
+  try { uid = await Bus.init(); } catch (e) { app.innerHTML = '<h2>連線失敗</h2><p class="soft">' + esc(e.message) + '</p>'; return; }
+  R = 'rooms/' + room;
+  const me = await Bus.get(`${R}/players/${uid}`);
+  if (me && me.n) return joined(me.n);
+  const def = '同學' + Math.floor(Math.random() * 90 + 10);
+  app.innerHTML = `<div class="card" style="display:flex;flex-direction:column;gap:14px">
+    <p class="eyebrow">課堂互動｜房間 ${esc(room)}</p><h2>歡迎加入！</h2>
+    <label class="soft">暱稱（可以不填）</label>
+    <input id="nick" maxlength="12" placeholder="${def}" style="font:inherit;font-size:20px;padding:14px;border-radius:14px;border:2px solid var(--line)">
+    <button class="btn" id="join">加入</button>
+    <p class="soft" style="font-size:14px">不需要登入，也不會記錄你的姓名以外的資料；課堂結束即可關閉。</p></div>`;
+  $('join').onclick = async () => {
+    const n = ($('nick').value.trim() || def).slice(0, 12);
+    await Bus.set(`${R}/players/${uid}`, { n, t: Date.now() });
+    joined(n);
+  };
+})();
+
+function joined(n) {
+  $('who').innerHTML = '<b>' + esc(n) + '</b>';
+  Bus.on(`${R}/state`, s => {
+    s = s || { t: 'lobby' };
+    const key = s.t + ':' + (s.i ?? '');
+    if (key !== curKey) { curKey = key; clearTimers(); cur = s; render(s); }
+    else { cur = s; update(s); }
+  });
+}
+
+let upd = () => {};
+function update(s) { upd(s); }
+
+function render(s) {
+  upd = () => {};
+  ({ lobby, point, quiz, matrix, elder, jiao, candy, end })[s.t]?.(s);
+  window.scrollTo(0, 0);
+}
+
+function lobby() {
+  app.innerHTML = `<div class="card"><p class="eyebrow">已加入</p><h2>等報告開始 🙌</h2>
+  <p class="soft" style="margin-top:10px;font-size:18px">報告進行時，這裡會自動換成簡報重點、猜謎和小遊戲。手機保持在這個畫面就好。</p></div>`;
+}
+
+function point(s) {
+  const p = MM.POINTS[s.i];
+  app.innerHTML = `<div class="card"><p class="eyebrow">簡報重點｜${esc(p.k)}</p><h2 style="margin:8px 0 14px">${esc(p.h)}</h2>
+  <ul>${p.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><p class="soft">跟著台上一起看，下一題猜謎馬上來。</p>`;
+}
+
+async function quiz(s) {
+  const myKey = curKey;
+  const q = MM.QUIZ[s.i], k = 'quiz' + s.i;
+  let pick = await myAns(k);
+  if (curKey !== myKey) return;
+  const draw = st => {
+    const rev = !!st.reveal;
+    app.innerHTML = `<p class="eyebrow">猜謎 ${s.i + 1} / ${MM.QUIZ.length}</p><h2>${esc(q.q)}</h2><div>${q.o.map((o, j) => {
+      let c = j === pick ? 'pick' : ''; if (rev) c = j === q.a ? 'ok' : (j === pick ? 'no' : '');
+      return `<button class="opt ${c}" data-j="${j}" ${rev ? 'disabled' : ''}>${'ABCD'[j]}．${esc(o)}</button>`; }).join('')}</div>
+      ${rev ? `<div class="card"><b>${pick === q.a ? '答對了！🎉' : (pick == null ? '這題沒作答' : '差一點！')}</b><p style="margin-top:6px;font-size:18px">${esc(q.why)}</p></div>`
+            : `<p class="soft">${pick == null ? '點一個答案；揭曉前都可以改。' : '已送出，等台上揭曉…'}</p>`}`;
+    app.querySelectorAll('.opt').forEach(b => b.onclick = () => { pick = +b.dataset.j; ans(k, pick); draw(cur); });
+  };
+  draw(s); upd = draw;
+}
+
+async function matrix(s) {
+  const myKey = curKey;
+  const old = await myAns('matrix');
+  if (curKey !== myKey) return;
+  const picks = new Set(old ? old.split(',') : []);
+  let sent = !!old;
+  const draw = st => {
+    const rev = !!st.reveal;
+    let h = '<div></div>' + MM.GOAL.map(g => `<div class="h">${g[0]}</div>`).join('');
+    MM.DOM.forEach((d, r) => {
+      h += `<div class="r">${d[0]}</div>`;
+      MM.GOAL.forEach((g, c) => { const k = r + '-' + c;
+        const cls = [picks.has(k) ? 'on' : '', rev && MM.YES[k] ? 'yes' : '', rev && MM.SKIP[k] ? 'skip' : ''].join(' ');
+        h += `<button class="${cls}" data-k="${k}" ${rev ? 'disabled' : ''}>${rev && MM.YES[k] ? '✓' : (rev && MM.SKIP[k] ? '✕' : (picks.has(k) ? '●' : ''))}</button>`; });
+    });
+    const hit = [...picks].filter(k => MM.YES[k]).length;
+    app.innerHTML = `<p class="eyebrow">遊戲 1｜高齡科技矩陣</p><h2>你覺得心動力做到哪幾格？</h2>
+      <p class="soft">直的是生活領域，橫的是科技目的。點你覺得有做的格子（可複選）。</p>
+      <div class="mx">${h}</div>
+      ${rev ? `<div class="card"><b>你猜中 ${hit} / 7 格</b><p style="font-size:16px;margin-top:6px">✓ 有做　✕ 刻意不做（輔具、交通、派案、醫療）。看台上的說明。</p></div>`
+            : `<button class="btn" id="send">${sent ? '已送出，可再修改後重送' : '送出我的答案'}</button>`}`;
+    app.querySelectorAll('.mx button').forEach(b => b.onclick = () => { const k = b.dataset.k; picks.has(k) ? picks.delete(k) : picks.add(k); draw(cur); });
+    if ($('send')) $('send').onclick = () => { ans('matrix', [...picks].join(',') || '-'); sent = true; draw(cur); };
+  };
+  draw(s); upd = draw;
+}
+
+async function elder() {
+  const done = await myAns('elder');
+  const res = { a: 0, b: 0, ma: 0, mb: 0 };
+  const intro = () => {
+    app.innerHTML = `<p class="eyebrow">遊戲 2｜長輩視角挑戰</p><h2>找到「開始今天的運動」</h2>
+    <div class="card" style="font-size:18px;line-height:1.7">畫面會模擬<b>老花眼</b>，點下去也會像<b>手抖</b>一樣偏一點。<br>第 1 回：一般 App　第 2 回：心動力<br>比比看哪一回比較快、比較少點錯。</div>
+    ${done ? `<p class="soft">你已完成：一般 App ${(done.a / 1000).toFixed(1)} 秒、心動力 ${(done.b / 1000).toFixed(1)} 秒。可以再玩一次。</p>` : ''}
+    <button class="btn" id="go">開始第 1 回</button>`;
+    $('go').onclick = () => round('a');
+  };
+  const round = which => {
+    const labels = ['設定', '會員中心', '最新消息', '優惠券', '商城', '客服', '影音專區', '健康文章', '我的收藏', '活動報名', '積分兌換', '分享好友', '通知設定', '常見問題', '隱私權', '開始今天的運動'];
+    for (let i = labels.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [labels[i], labels[j]] = [labels[j], labels[i]]; }
+    const inner = which === 'a'
+      ? `<div class="ad">限時優惠！點我領取 ▶</div><div class="grid">${labels.map(l => `<div ${l === '開始今天的運動' ? 'data-go="1"' : ''}>${l}</div>`).join('')}</div><div class="ad">廣告　關閉 ✕</div>`
+      : `<div class="bigs"><div class="go" data-go="1">▶ 開始今天的運動</div><div>🌱 我的花園</div><div>🙋 我不舒服</div></div>`;
+    app.innerHTML = `<p class="eyebrow">第 ${which === 'a' ? 1 : 2} 回｜${which === 'a' ? '一般 App' : '心動力'}</p>
+      <div class="eld ${which === 'a' ? 'blur' : ''}" id="eld"><div class="inner">${inner}</div></div>
+      <p class="soft" id="st">點錯 0 次</p>`;
+    const box = $('eld'), t0 = performance.now(); let miss = 0;
+    box.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const dx = (Math.random() * 2 - 1) * 16, dy = (Math.random() * 2 - 1) * 16, x = e.clientX + dx, y = e.clientY + dy;
+      const rb = box.getBoundingClientRect(), d = document.createElement('div');
+      d.className = 'dot'; d.style.left = (x - rb.left) + 'px'; d.style.top = (y - rb.top) + 'px'; box.appendChild(d); setTimeout(() => d.remove(), 500);
+      const el = document.elementFromPoint(x, y);
+      if (el && el.closest('[data-go]')) {
+        res[which] = Math.round(performance.now() - t0); res['m' + which] = miss;
+        if (which === 'a') { app.innerHTML = `<div class="card"><h2>第 1 回完成</h2><p style="font-size:20px;margin-top:8px">${(res.a / 1000).toFixed(1)} 秒，點錯 ${miss} 次</p></div><button class="btn" id="go">開始第 2 回（心動力）</button>`; $('go').onclick = () => round('b'); }
+        else finish();
+      } else { miss++; $('st').textContent = '點錯 ' + miss + ' 次'; }
+    });
+  };
+  const finish = () => {
+    ans('elder', res);
+    app.innerHTML = `<p class="eyebrow">長輩視角挑戰｜結果</p><div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="card"><p class="soft">一般 App</p><div class="big" style="font-size:44px">${(res.a / 1000).toFixed(1)}s</div><p class="soft">點錯 ${res.ma} 次</p></div>
+      <div class="card"><p class="soft">心動力</p><div class="big" style="font-size:44px">${(res.b / 1000).toFixed(1)}s</div><p class="soft">點錯 ${res.mb} 次</p></div></div>
+      <div class="card" style="font-size:18px">大字、按鈕 64 像素以上、選項少、會唸出來——這就是「為長輩的眼睛和手設計」。</div>
+      <button class="btn ghost" id="again">再玩一次</button>`;
+    $('again').onclick = () => round('a');
+  };
+  intro();
+}
+
+async function jiao(s) {
+  const myKey = curKey;
+  const old = (await myAns('jiao')) || { n: 0, h: 0 };
+  if (curKey !== myKey) return;
+  let n = old.n, h = old.h, busy = false, last = null, shownF = null;
+  const draw = st => {
+    if (st.f != null) {
+      if (shownF === st.f + ':' + st.t0) return; shownF = st.f + ':' + st.t0;
+      const f = MM.FORTUNES[st.f];
+      app.innerHTML = `<p class="eyebrow">今日運動籤｜全班一起做</p>
+        <div class="paper"><span class="h">運動籤</span>${f.lines.map(l => `<span>${l}</span>`).join('')}</div>
+        <h2 style="text-align:center">${f.n}</h2><p style="font-size:19px">${f.how}</p>
+        <div class="big" id="cd">20</div><p class="soft" style="text-align:center">慢慢做，不舒服就停。</p>`;
+      clearTimers();
+      const tick = () => { const left = Math.max(0, 20 - Math.floor((Date.now() - st.t0) / 1000)); const e = $('cd'); if (e) e.textContent = left > 20 ? 20 : (left || '做完了！'); };
+      tick(); timers.push(setInterval(tick, 300));
+      return;
+    }
+    shownF = null;
+    const word = last == null ? '' : ['聖筊！', '笑筊', '陰筊'][last];
+    const pair = last == null ? [true, false] : [[true, false], [true, true], [false, false]][last];
+    app.innerHTML = `<p class="eyebrow">遊戲 3｜擲筊抽運動籤</p><h2>先自己擲擲看！</h2>
+      <div class="card" style="text-align:center"><div class="jiao" id="jj">${JIAO(pair[0])}${JIAO(pair[1])}</div>
+      <div style="font-size:30px;font-weight:900;color:var(--red);min-height:44px;font-family:'Noto Serif TC',serif">${word}</div></div>
+      <button class="btn" id="throw">擲筊</button>
+      <p class="soft">你擲了 ${n} 次，聖筊 ${h} 次。台上擲出聖筊後，全班的手機會一起出現運動籤。</p>
+      <p class="soft" style="font-size:13px">民俗小遊戲，不是算命，也不判斷身體狀況。</p>`;
+    $('throw').onclick = () => {
+      if (busy) return; busy = true; $('jj').classList.add('spin');
+      setTimeout(() => { const r = Math.random(); last = r < .5 ? 0 : (r < .75 ? 1 : 2); n++; if (last === 0) h++; ans('jiao', { n, h }); busy = false; draw(cur); }, 900);
+    };
+  };
+  draw(s); upd = draw;
+}
+
+function candy() {
+  let score = 0, left = 30, curC = null, running = false;
+  const intro = async () => {
+    const old = await myAns('candy');
+    app.innerHTML = `<p class="eyebrow">遊戲 4｜柑仔店糖果歸位</p><h2>幫阿嬤把糖果放回罐子</h2>
+      <div class="card" style="font-size:18px">看上面出現的糖果，點對應的糖果罐。30 秒，全班一起累積總數（不排名）。</div>
+      ${old != null ? `<p class="soft">你上次歸位 ${old} 顆。</p>` : ''}<button class="btn" id="go">開始</button>`;
+    $('go').onclick = play;
+  };
+  const next = () => { curC = MM.CANDY[Math.floor(Math.random() * 3)]; $('now').innerHTML = CANDY(curC.c); };
+  const play = () => {
+    score = 0; left = 30; running = true;
+    app.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:20px;font-weight:700"><span>歸位 <b id="sc">0</b> 顆</span><span>剩 <b id="tl">30</b> 秒</span></div>
+      <div class="shop"><div class="now" id="now"></div><div class="jars">${MM.CANDY.map(c => `<button data-k="${c.k}"><i style="background:${c.c}"></i>${c.n}</button>`).join('')}</div></div>
+      <p class="soft" id="fb">點對的罐子！</p>`;
+    next();
+    app.querySelectorAll('.jars button').forEach(b => b.onclick = () => {
+      if (!running) return;
+      if (b.dataset.k === curC.k) { score++; $('sc').textContent = score; $('fb').textContent = '答對！'; next(); }
+      else { $('fb').textContent = '不是這罐，再看一下顏色～'; }
+    });
+    timers.push(setInterval(() => { left--; const t = $('tl'); if (t) t.textContent = left; if (left <= 0) { clearTimers(); running = false; done(); } }, 1000));
+  };
+  const done = () => {
+    ans('candy', score);
+    app.innerHTML = `<div class="card" style="text-align:center"><p class="eyebrow">時間到</p><div class="big">${score} 顆</div><p style="font-size:18px">已加進全班總數！</p></div>
+      <div class="card" style="font-size:17px">在 App 裡，柑仔店是「動腦遊戲」：用長輩熟悉的懷舊場景練習分類與反應。</div>
+      <button class="btn ghost" id="again">再玩一次</button>`;
+    $('again').onclick = play;
+  };
+  intro();
+}
+
+async function end() {
+  let right = 0, done = 0;
+  for (let i = 0; i < MM.QUIZ.length; i++) { const a = await myAns('quiz' + i); if (a != null) { done++; if (a === MM.QUIZ[i].a) right++; } }
+  app.innerHTML = `<div class="card" style="text-align:center"><p class="eyebrow">謝謝參與！</p><h2>你答對 ${right} / ${MM.QUIZ.length} 題</h2>
+    <p class="soft" style="margin-top:6px">（作答 ${done} 題）</p></div>
+    <div class="card" style="font-size:18px;line-height:1.7">心動力 AI：陪 60–74 歲長輩，把「上課以外的 7 天」接起來。<br>不取代教練，而是把教練的關心延伸到家裡。</div>`;
+}
+</script>
+</body>
+</html>
