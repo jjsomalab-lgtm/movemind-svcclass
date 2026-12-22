@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>心動力 AI｜課堂互動</title>
+<title>心動力 AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Noto+Serif+TC:wght@700;900&family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div class="ph">
-  <header><img src="img/dog_happy.webp" alt="阿福"><div class="t">心動力 AI × 高齡科技<small>課堂互動・跟著台上一起玩</small></div><span class="me hidden" id="who"></span></header>
+  <header><img src="img/dog_happy.webp" alt="阿福"><div class="t">心動力 AI × 高齡科技<small>跟著台上一起玩</small></div><span class="me hidden" id="who"></span></header>
   <div id="warn" class="warn hidden">⚠ 這個網站的 <b>js/config.js</b> 還沒貼上 Firebase 設定，手機不會跟投影幕同步。請報告者完成 README 第二步。</div>
   <main id="app"><p class="soft">連線中…</p></main>
 </div>
@@ -42,7 +42,7 @@ const CANDY = c => `<svg class="candy" viewBox="0 0 120 70"><path d="M4 20 L28 3
   if (me && me.n) return joined(me.n);
   const def = '同學' + Math.floor(Math.random() * 90 + 10);
   app.innerHTML = `<div class="sk card" style="display:flex;flex-direction:column;gap:14px">
-    <p class="tape eyebrow" style="align-self:flex-start">課堂互動｜房間 ${esc(room)}</p><h2>歡迎加入！</h2>
+    <p class="tape eyebrow" style="align-self:flex-start">房間 ${esc(room)}</p><h2>歡迎加入！</h2>
     <label class="soft">暱稱（可以不填）</label>
     <input id="nick" maxlength="12" placeholder="${def}" style="font:inherit;font-size:20px;padding:14px;border-radius:14px;border:2px solid var(--line)">
     <button class="btn" id="join">加入</button>
