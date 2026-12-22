@@ -69,7 +69,7 @@ function update(s) { upd(s); }
 
 function render(s) {
   upd = () => {};
-  ({ lobby, film, point, quiz, matrix, elder, jiao, candy, end })[s.t]?.(s);
+  ({ lobby, film, point, quiz, matrix, elder, jiao, candy, score, end })[s.t]?.(s);
   window.scrollTo(0, 0);
 }
 
@@ -264,12 +264,18 @@ function candy() {
   intro();
 }
 
-async function end() {
+async function score() {
   let right = 0, done = 0;
   for (let i = 0; i < MM.QUIZ.length; i++) { const a = await myAns('quiz' + i); if (a != null) { done++; if (a === MM.QUIZ[i].a) right++; } }
-  app.innerHTML = `<div class="sk card" style="text-align:center"><p class="tape eyebrow" style="align-self:flex-start">謝謝參與！</p><h2>你答對 ${right} / ${MM.QUIZ.length} 題</h2>
+  app.innerHTML = `<div class="sk card" style="text-align:center"><p class="tape eyebrow" style="align-self:flex-start">遊戲總結</p><h2>你答對 ${right} / ${MM.QUIZ.length} 題</h2>
     <p class="soft" style="margin-top:6px">（作答 ${done} 題）</p></div>
     <div class="sk card" style="font-size:18px;line-height:1.7">心動力 AI：陪 60–74 歲長輩，把「上課以外的 7 天」接起來。<br>不取代教練，而是把教練的關心延伸到家裡。</div>`;
+}
+function end() {
+  app.innerHTML = `<div class="sk card" style="display:flex;align-items:center;gap:12px"><img src="img/dog_happy.webp" style="width:84px" alt="阿福"><div><span class="tape">結語</span><h2 style="margin-top:6px;font-size:23px">阿福的一天</h2><p class="soft" style="font-size:15px">心動力 AI 陪長輩做的事，可以截圖帶回家</p></div></div>
+  ${MM.FEATURES.map((f, i) => `<div class="sk ${i % 2 ? 'b' : ''}" style="display:flex;align-items:center;gap:12px;padding:10px 14px"><span style="flex:none;width:46px;height:46px;display:block">${f.ic === 'afu' ? '<img src="img/dog_happy.webp" style="width:100%;height:100%;object-fit:contain" alt="">' : DD[f.ic]()}</span>
+    <div><b class="hand" style="font-size:18px">${f.h}</b> <span class="soft" style="font-size:13px">${f.t}</span><p style="font-size:15px;color:var(--soft);line-height:1.4">${f.d}</p></div></div>`).join('')}
+  <div class="sk card" style="font-size:17px;line-height:1.6;background:#FFF3C9">不取代教練，把關心延伸到上課以外的 7 天。<br>官方 LINE：<b>@432vovoa</b>　謝謝參與！</div>`;
 }
 </script>
 </body>

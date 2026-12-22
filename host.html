@@ -78,7 +78,7 @@ function push(extra) {
 }
 function go(d) { const i = Math.max(0, Math.min(MM.FLOW.length - 1, st.idx + d)); if (i !== st.idx) { jiaoLast = null; push({ idx: i }); } }
 $('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
-$('reveal').onclick = () => push({ idx: st.idx, reveal: !st.reveal, f: st.f, t0: st.t0 });
+$('reveal').onclick = () => { if (cur().t === 'end') { const k = st.n || 0; return push({ idx: st.idx, n: k >= MM.FEATURES.length ? 0 : k + 1 }); } push({ idx: st.idx, reveal: !st.reveal, f: st.f, t0: st.t0 }); };
 $('jump').onchange = e => { jiaoLast = null; push({ idx: +e.target.value }); };
 $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 $('newroom').onclick = async () => { if (!confirmNew()) return; localStorage.removeItem('mm_host_room'); location.href = location.pathname; };
@@ -88,17 +88,17 @@ document.addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') r
 function listen() {
   if (offAns) offAns();
   const s = cur(); ansData = {};
-  if (s.t === 'end') { offAns = Bus.on(`${R}/ans`, a => { ansData = a || {}; draw(); }); return; }
+  if (s.t === 'end' || s.t === 'score') { offAns = Bus.on(`${R}/ans`, a => { ansData = a || {}; draw(); }); return; }
   offAns = Bus.on(`${R}/ans/${MM.stageKey(s)}`, a => { ansData = a || {}; draw(); });
 }
 
 function draw() {
   const s = cur(); $('jump').value = st.idx;
-  $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix'));
-  $('reveal').textContent = st.reveal ? '隱藏答案' : '揭曉答案';
+  $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix' || s.t === 'end'));
+  $('reveal').textContent = s.t === 'end' ? ((st.n || 0) >= MM.FEATURES.length ? '↻ 重新播放' : `顯示下一項（${st.n || 0}/${MM.FEATURES.length}）`) : (st.reveal ? '隱藏答案' : '揭曉答案');
   if (s.t !== 'jiao' && timer) { clearInterval(timer); timer = null; }
   if (s.t !== 'film') stage.dataset.film = '';
-  ({ lobby, film, point, quiz, matrix, elder, jiao, candy, end })[s.t](s);
+  ({ lobby, film, point, quiz, matrix, elder, jiao, candy, score, end })[s.t](s);
 }
 const n = () => Object.keys(ansData).length;
 
@@ -299,12 +299,31 @@ function candy() {
   </div>`;
 }
 
-function end() {
+function score() {
   const rows = MM.QUIZ.map((q, i) => { const a = Object.values(ansData['quiz' + i] || {}); const ok = a.filter(x => x === q.a).length; return { q, t: a.length, p: a.length ? Math.round(ok / a.length * 100) : 0 }; });
-  stage.innerHTML = `<div style="display:flex;gap:2vw;align-items:center"><div style="flex:1;display:flex;flex-direction:column;gap:1.4vh"><span class="tape eyebrow" style="align-self:flex-start">結語　·　${Object.keys(players).length} 位同學參與</span>
-  <h1>讓長輩每天都有一個<br><span class="mark">值得期待的約會</span></h1></div><img class="bob" src="img/dog_happy.webp" style="width:13vw"></div>
+  stage.innerHTML = `<div style="display:flex;gap:2vw;align-items:center"><div style="flex:1;display:flex;flex-direction:column;gap:1.4vh"><span class="tape eyebrow" style="align-self:flex-start">遊戲總結　·　${Object.keys(players).length} 位同學參與</span>
+  <h1>全班答對率</h1></div><img class="bob" src="img/dog_happy.webp" style="width:13vw"></div>
   <div class="bars">${rows.map((r, i) => `<div class="bar" style="font-size:1.4vw"><div class="t"><i class="hatch" style="width:${r.p}%"></i><span>猜謎 ${i + 1}｜${esc(r.q.q.slice(0, 28))}${r.q.q.length > 28 ? '…' : ''}</span></div><b style="font-size:2vw">${r.t ? r.p + '%' : '—'}</b></div>`).join('')}</div>
-  <p class="hand" style="font-size:1.5vw">右側數字＝全班答對率。謝謝大家！</p>`;
+  <p class="hand" style="font-size:1.5vw">右側數字＝全班答對率。最後，帶大家回顧阿福的一天。</p>`;
+}
+function end() {
+  const k = st.n || 0, F = MM.FEATURES;
+  let lineQr = '';
+  try { const q = qrcode(0, 'M'); q.addData('https://line.me/R/ti/p/@432vovoa'); q.make(); lineQr = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {}
+  stage.innerHTML = `<div style="display:flex;align-items:flex-end;gap:1.6vw"><div style="flex:1;display:flex;flex-direction:column;gap:1vh">
+    <span class="tape eyebrow" style="align-self:flex-start">結語</span>
+    <h1 style="font-size:3.6vw">阿福的一天 <span class="hand" style="font-size:1.8vw;color:var(--soft);font-weight:400">心動力 AI 每天陪長輩做的 12 件事</span></h1></div>
+    <div class="bubble" style="font-size:1.4vw;margin-bottom:2vh">${k >= F.length ? '這些都是我每天<br>陪長輩做的事！' : '按一下，<br>看我做什麼～'}</div><img class="bob" src="img/dog_happy.webp" style="width:8vw" alt="阿福"></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;gap:1vw;flex:1;min-height:0">
+    ${F.map((f, i) => `<div class="sk ${i % 2 ? 'b' : ''} ${i < k ? 'pop' : ''}" style="padding:1vh .9vw;display:flex;align-items:center;gap:.9vw;position:relative;${i < k ? '' : 'opacity:.12;filter:grayscale(1)'}">
+      <span style="flex:none;width:4.6vw;height:4.6vw;display:block">${f.ic === 'afu' ? '<img src="img/dog_happy.webp" style="width:100%;height:100%;object-fit:contain" alt="">' : DD[f.ic]()}</span>
+      <div style="min-width:0"><span class="tape ${['早上', '晚上'].includes(f.t) ? '' : (f.t === '隨時' ? 'red' : 'green')}" style="font-size:.9vw;padding:1px 10px">${f.t}</span>
+      <h3 style="font-size:1.5vw;margin-top:.4vh">${f.h}</h3><p style="font-size:1vw;color:var(--soft);line-height:1.4">${f.d}</p></div></div>`).join('')}
+  </div>
+  <div class="sk b" style="display:flex;align-items:center;gap:2vw;padding:1.2vh 1.6vw;background:#FFF3C9">
+    <p class="hand" style="flex:1;font-size:1.9vw;font-weight:700">不取代教練，把關心延伸到<span class="mark r">上課以外的 7 天</span>。謝謝大家，歡迎提問！</p>
+    <div style="display:flex;align-items:center;gap:.8vw"><div style="width:6.5vw;height:6.5vw;background:#fff;padding:.3vw;border:2px solid var(--ink);border-radius:8px">${lineQr}</div><p class="hand" style="font-size:1.1vw;line-height:1.4">官方 LINE<br><b>@432vovoa</b></p></div>
+  </div>`;
 }
 </script>
 </body>
