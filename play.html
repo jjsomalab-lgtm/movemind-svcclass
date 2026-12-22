@@ -153,18 +153,34 @@ async function elder() {
       : `<div class="bigs"><div class="go" data-go="1">▶ 開始今天的運動</div><div>🌱 我的花園</div><div>🙋 我不舒服</div></div>`;
     app.innerHTML = `<p class="tape eyebrow" style="align-self:flex-start">第 ${which === 'a' ? 1 : 2} 回｜${which === 'a' ? '一般 App' : '心動力'}</p>
       <div class="eld ${which === 'a' ? 'blur' : ''}" id="eld"><div class="inner">${inner}</div></div>
-      <p class="soft" id="st">點錯 0 次</p>`;
-    const box = $('eld'), t0 = performance.now(); let miss = 0;
+      <div style="display:flex;justify-content:space-between;align-items:center"><p class="soft" id="st">點錯 0 次</p><p class="hand" style="font-size:20px"><b id="tm">0</b> 秒${which === 'a' ? '／上限 25 秒' : ''}</p></div>
+      ${which === 'a' ? '<button class="btn ghost hidden" id="skip">找不到？直接換心動力 ▶</button>' : ''}`;
+    const box = $('eld'), t0 = performance.now(); let miss = 0, done = false;
+    clearTimers();
+    const endA = (ms, gaveUp) => {
+      if (done) return; done = true; clearTimers();
+      res.a = ms; res.ma = miss;
+      app.innerHTML = `<div class="sk card"><h2>${gaveUp ? '找不到…' : '第 1 回完成'}</h2><p style="font-size:20px;margin-top:8px">${gaveUp ? '長輩常常就在這裡放棄了。' : ''}${(ms / 1000).toFixed(1)} 秒，點錯 ${miss} 次</p></div>
+        <button class="btn" id="go">開始第 2 回：心動力（<span id="cd">3</span>）</button>`;
+      let n = 3; $('go').onclick = () => { clearTimers(); round('b'); };
+      timers.push(setInterval(() => { n--; const c = $('cd'); if (c) c.textContent = n; if (n <= 0) { clearTimers(); round('b'); } }, 1000));
+    };
+    timers.push(setInterval(() => {
+      const sec = (performance.now() - t0) / 1000, t = $('tm'); if (t) t.textContent = Math.floor(sec);
+      if (which === 'a' && sec > 10 && $('skip')) $('skip').classList.remove('hidden');
+      if (which === 'a' && sec >= 25) endA(25000, true);
+    }, 250));
+    if ($('skip')) $('skip').onclick = () => endA(Math.round(performance.now() - t0), true);
     box.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      const dx = (Math.random() * 2 - 1) * 16, dy = (Math.random() * 2 - 1) * 16, x = e.clientX + dx, y = e.clientY + dy;
+      e.preventDefault(); if (done) return;
+      const dx = (Math.random() * 2 - 1) * 12, dy = (Math.random() * 2 - 1) * 12, x = e.clientX + dx, y = e.clientY + dy;
       const rb = box.getBoundingClientRect(), d = document.createElement('div');
       d.className = 'dot'; d.style.left = (x - rb.left) + 'px'; d.style.top = (y - rb.top) + 'px'; box.appendChild(d); setTimeout(() => d.remove(), 500);
       const el = document.elementFromPoint(x, y);
       if (el && el.closest('[data-go]')) {
-        res[which] = Math.round(performance.now() - t0); res['m' + which] = miss;
-        if (which === 'a') { app.innerHTML = `<div class="sk card"><h2>第 1 回完成</h2><p style="font-size:20px;margin-top:8px">${(res.a / 1000).toFixed(1)} 秒，點錯 ${miss} 次</p></div><button class="btn" id="go">開始第 2 回（心動力）</button>`; $('go').onclick = () => round('b'); }
-        else finish();
+        if (done) return;
+        if (which === 'a') endA(Math.round(performance.now() - t0), false);
+        else { done = true; clearTimers(); res.b = Math.round(performance.now() - t0); res.mb = miss; finish(); }
       } else { miss++; $('st').textContent = '點錯 ' + miss + ' 次'; }
     });
   };
