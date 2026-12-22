@@ -78,7 +78,7 @@ function push(extra) {
 }
 function go(d) { const i = Math.max(0, Math.min(MM.FLOW.length - 1, st.idx + d)); if (i !== st.idx) { jiaoLast = null; push({ idx: i }); } }
 $('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
-$('reveal').onclick = () => { if (cur().t === 'end') { const k = st.n || 0; return push({ idx: st.idx, n: k >= MM.FEATURES.length ? 0 : k + 1 }); } push({ idx: st.idx, reveal: !st.reveal, f: st.f, t0: st.t0 }); };
+$('reveal').onclick = () => { if (cur().t === 'end') return; push({ idx: st.idx, reveal: !st.reveal, f: st.f, t0: st.t0 }); };
 $('jump').onchange = e => { jiaoLast = null; push({ idx: +e.target.value }); };
 $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 $('newroom').onclick = async () => { if (!confirmNew()) return; localStorage.removeItem('mm_host_room'); location.href = location.pathname; };
@@ -94,7 +94,7 @@ function listen() {
 
 function draw() {
   const s = cur(); $('jump').value = st.idx;
-  $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix' || s.t === 'end'));
+  $('reveal').classList.toggle('hidden', !(s.t === 'quiz' || s.t === 'matrix'));
   $('reveal').textContent = s.t === 'end' ? ((st.n || 0) >= MM.FEATURES.length ? '↻ 重新播放' : `顯示下一項（${st.n || 0}/${MM.FEATURES.length}）`) : (st.reveal ? '隱藏答案' : '揭曉答案');
   if (s.t !== 'jiao' && timer) { clearInterval(timer); timer = null; }
   if (s.t !== 'film') stage.dataset.film = '';
@@ -307,15 +307,15 @@ function score() {
   <p class="hand" style="font-size:1.5vw">右側數字＝全班答對率。最後，帶大家回顧阿福的一天。</p>`;
 }
 function end() {
-  const k = st.n || 0, F = MM.FEATURES;
+  const F = MM.FEATURES, k = F.length;
   let lineQr = '';
   try { const q = qrcode(0, 'M'); q.addData('https://line.me/R/ti/p/@432vovoa'); q.make(); lineQr = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {}
   stage.innerHTML = `<div style="display:flex;align-items:flex-end;gap:1.6vw"><div style="flex:1;display:flex;flex-direction:column;gap:1vh">
     <span class="tape eyebrow" style="align-self:flex-start">結語</span>
     <h1 style="font-size:3.6vw">阿福的一天 <span class="hand" style="font-size:1.8vw;color:var(--soft);font-weight:400">心動力 AI 每天陪長輩做的 12 件事</span></h1></div>
-    <div class="bubble" style="font-size:1.4vw;margin-bottom:2vh">${k >= F.length ? '這些都是我每天<br>陪長輩做的事！' : '按一下，<br>看我做什麼～'}</div><img class="bob" src="img/dog_happy.webp" style="width:8vw" alt="阿福"></div>
+    <div class="bubble" style="font-size:1.4vw;margin-bottom:2vh">這些都是我每天<br>陪長輩做的事！</div><img class="bob" src="img/dog_happy.webp" style="width:8vw" alt="阿福"></div>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;gap:1vw;flex:1;min-height:0">
-    ${F.map((f, i) => `<div class="sk ${i % 2 ? 'b' : ''} ${i < k ? 'pop' : ''}" style="padding:1vh .9vw;display:flex;align-items:center;gap:.9vw;position:relative;${i < k ? '' : 'opacity:.12;filter:grayscale(1)'}">
+    ${F.map((f, i) => `<div class="sk ${i % 2 ? 'b' : ''} pop" style="padding:1vh .9vw;display:flex;align-items:center;gap:.9vw;position:relative;animation-delay:${(i * 0.06).toFixed(2)}s">
       <span style="flex:none;width:4.6vw;height:4.6vw;display:block">${f.ic === 'afu' ? '<img src="img/dog_happy.webp" style="width:100%;height:100%;object-fit:contain" alt="">' : DD[f.ic]()}</span>
       <div style="min-width:0"><span class="tape ${['早上', '晚上'].includes(f.t) ? '' : (f.t === '隨時' ? 'red' : 'green')}" style="font-size:.9vw;padding:1px 10px">${f.t}</span>
       <h3 style="font-size:1.5vw;margin-top:.4vh">${f.h}</h3><p style="font-size:1vw;color:var(--soft);line-height:1.4">${f.d}</p></div></div>`).join('')}
